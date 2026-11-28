@@ -1,0 +1,114 @@
+export const DEFAULT_BACKEND_URL =
+  "https://aira-mental-support-companion-app.onrender.com";
+
+export type HealthResponse = {
+  status: string;
+  model: string;
+  llm_provider?: string;
+  version: string;
+  database: string;
+  model_proxy_ready: boolean;
+  features: string[];
+};
+
+export type ModelRecord = {
+  version: string;
+  filename: string;
+  url: string;
+  size_mb: number;
+  release_notes: string;
+  is_active: boolean;
+  updated_at: string;
+};
+
+export type OverviewResponse = {
+  database: string;
+  hf_token_configured: boolean;
+  ollama_model: string;
+  counts: {
+    users: number;
+    messages: number;
+    moods: number;
+    journal: number;
+    memories: number;
+  };
+  active_model: ModelRecord | null;
+};
+
+export type AnalyticsResponse = {
+  mood_distribution: Record<string, number>;
+  messages_last_7d: number;
+  new_users_last_7d: number;
+};
+
+export type UserRow = {
+  id: string;
+  email: string;
+  display_name: string;
+  created_at: string;
+  messages: number;
+  moods: number;
+  journal: number;
+  memories: number;
+};
+
+export type LogEntry = {
+  id: string;
+  timestamp: string;
+  level: "info" | "warn" | "error";
+  source: string;
+  message: string;
+  method: string;
+  path: string;
+  status: number;
+  duration_ms: number;
+};
+
+export type LogsResponse = {
+  uptime_seconds: number;
+  total_buffered: number;
+  logs: LogEntry[];
+};
+
+export type ModelHealthResponse = {
+  version?: string;
+  filename?: string;
+  url?: string;
+  reachable: boolean;
+  http_status?: number;
+  latency_ms?: number;
+  size_mb?: number;
+  hf_token_configured?: boolean;
+  error?: string;
+};
+
+export type LlmTestResponse = {
+  provider: string;
+  model: string;
+  reply: string;
+};
+
+export async function adminFetch<T>(
+  baseUrl: string,
+  adminKey: string,
+  path: string,
+  options: RequestInit = {},
+): Promise<{ data: T; elapsedMs: number }> {
+  const cleanBase = baseUrl.trim().replace(/\/+$/, "");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (adminKey.trim()) {
+    headers["X-Admin-Key"] = adminKey.trim();
+  }
+
+  const t0 = performance.now();
+  const resp = await fetch(`${cleanBase}${path}`, { ...options, headers });
+  const elapsedMs = Math.round(performance.now() - t0);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.detail || `HTTP ${resp.status}`);
+  }
+  return { data: data as T, elapsedMs };
+}
