@@ -1,4 +1,5 @@
 export const DEFAULT_BACKEND_URL =
+  import.meta.env.VITE_BACKEND_URL?.trim() ||
   "https://aira-mental-support-companion-app.onrender.com";
 
 export type HealthResponse = {

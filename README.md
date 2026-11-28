@@ -11,7 +11,7 @@ Web-based operations dashboard for **Aira - Mental Support Companion**. Connects
 - **Analytics:** Mood distribution breakdown, recent activity windows, and growth metrics from `GET /admin/analytics`.
 - **OTA Model Registry:** Publish new GGUF model versions, switch the active model served to mobile clients, run upstream URL health checks (`GET /admin/model-health`), and remove obsolete versions.
 - **User Administration:** Searchable user table with per-user record counts, password reset (`POST /admin/users/{id}/reset-password`), data purge (`DELETE /admin/users/{id}/data`), and CSV export (`aira-users-YYYY-MM-DD.csv`).
-- **Connection Drawer:** Configure Backend URL and `X-Admin-Key` directly in the browser (stored locally in `localStorage`, never committed to source).
+- **Connection Drawer:** Enter the Backend URL and `X-Admin-Key` manually in the browser (`sessionStorage` only — automatically cleared when you close the tab, never baked into the bundle or committed to source).
 
 ---
 
@@ -65,7 +65,17 @@ npm run build
 npm run preview
 ```
 
-`npm run build` runs `tsc -b` followed by `vite build`, outputting static assets to `dist/` ready for deployment on Vercel, Netlify, Cloudflare Pages, or Render Static Sites.
+`npm run build` runs `tsc -b` followed by `vite build`, outputting static assets to `dist/` ready for deployment.
+
+---
+
+## Deploying to Vercel
+
+This repo includes a pre-configured `vercel.json` (Vite build, SPA rewrite, `noindex` & security headers).
+
+1. Push `companion-admin` to GitHub and import it in **Vercel** (or run `npx vercel --prod` from this folder).
+2. Optional: set `VITE_BACKEND_URL` in Vercel **Project Settings → Environment Variables** if you ever change your backend URL (defaults to `https://aira-mental-support-companion-app.onrender.com`).
+3. **Important (CORS):** Copy your live `https://<project>.vercel.app` URL and add it to the `ALLOWED_ORIGINS` environment variable on **Render** (comma-separated) so the browser can call the backend API.
 
 ---
 
