@@ -1461,6 +1461,33 @@ export default function App() {
                   )}
                   {userSummary.storage && (
                     <div className="pt-2 mt-1 border-t border-[#1E201C] flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C8C4BB] mb-1">
+                        <span
+                          className={`px-2 py-0.5 rounded-full border ${
+                            userSummary.has_safety_plan
+                              ? "border-[#237A57]/50 bg-[#14231C] text-[#7AD1A5]"
+                              : "border-[#252822] bg-[#10110F] text-[#918D84]"
+                          }`}
+                        >
+                          Safety Plan: {userSummary.has_safety_plan ? "Saved" : "None"}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full border border-[#252822] bg-[#10110F] text-[#C8C4BB] font-mono">
+                          Pinned Memories: {userSummary.pinned_memories ?? 0}
+                        </span>
+                      </div>
+                      {userSummary.top_mood_tags &&
+                        Object.keys(userSummary.top_mood_tags).length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 text-[11px] mb-1">
+                            {Object.entries(userSummary.top_mood_tags).map(([tag, cnt]) => (
+                              <span
+                                key={tag}
+                                className="px-2 py-0.5 rounded-md bg-[#1A2E2B] border border-[#5BB5AC]/30 text-[#5BB5AC]"
+                              >
+                                #{tag} · {cnt}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] uppercase tracking-wider text-[#918D84]">
                           DB Storage Quota

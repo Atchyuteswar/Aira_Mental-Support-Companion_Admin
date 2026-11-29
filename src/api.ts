@@ -33,6 +33,8 @@ export type OverviewResponse = {
     journal: number;
     memories: number;
     profiles?: number;
+    safety_plans?: number;
+    pinned_memories?: number;
   };
   active_model: ModelRecord | null;
 };
@@ -146,7 +148,10 @@ export type UserSummaryResponse = {
   last_mood: { mood: string; timestamp: string } | null;
   last_journal_at: string | null;
   mood_breakdown: Record<string, number>;
+  top_mood_tags?: Record<string, number>;
   memory_categories: Record<string, number>;
+  pinned_memories?: number;
+  has_safety_plan?: boolean;
   storage?: {
     used_bytes: number;
     limit_bytes: number;
