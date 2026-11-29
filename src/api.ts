@@ -32,6 +32,7 @@ export type OverviewResponse = {
     moods: number;
     journal: number;
     memories: number;
+    profiles?: number;
   };
   active_model: ModelRecord | null;
 };
@@ -51,6 +52,13 @@ export type UserRow = {
   moods: number;
   journal: number;
   memories: number;
+  storage_bytes?: number;
+  storage_limit_bytes?: number;
+  storage_percent?: number;
+  onboarding_completed?: boolean;
+  support_style?: string;
+  preferred_name?: string;
+  focus_areas?: string[];
 };
 
 export type LogEntry = {
@@ -106,6 +114,8 @@ export type ConfigResponse = {
   llm_endpoint_host: string;
   allowed_origins: string[];
   personas: string[];
+  user_storage_limit_mb?: number;
+  max_user_memories?: number;
   flags: {
     hf_token: boolean;
     encryption_key_env: boolean;
@@ -136,6 +146,31 @@ export type UserSummaryResponse = {
   last_journal_at: string | null;
   mood_breakdown: Record<string, number>;
   memory_categories: Record<string, number>;
+  storage?: {
+    used_bytes: number;
+    limit_bytes: number;
+    percent_used: number;
+    warning: boolean;
+    limit_reached: boolean;
+    breakdown: {
+      messages: number;
+      memories: number;
+      journal: number;
+      moods: number;
+      profile: number;
+    };
+  };
+  profile?: {
+    preferred_name: string;
+    pronouns: string;
+    focus_areas: string[];
+    support_style: string;
+    onboarding_completed: boolean;
+    has_triggers: boolean;
+    has_coping: boolean;
+    has_about_me: boolean;
+    updated_at: string;
+  } | null;
 };
 
 export type ManifestResponse = {

@@ -54,6 +54,12 @@ function formatUptime(sec: number): string {
   return `${h}h ${m % 60}m`;
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function App() {
   const [baseUrl, setBaseUrl] = useState(
     () => sessionStorage.getItem("admin_base") || DEFAULT_BACKEND_URL,
@@ -734,11 +740,20 @@ export default function App() {
               </div>
 
               {/* KPI Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
                 <KpiCard
                   label="Users"
                   value={overview?.counts.users ?? "—"}
                   delta={analytics ? `+${analytics.new_users_last_7d} (7d)` : undefined}
+                />
+                <KpiCard
+                  label="Onboarded"
+                  value={overview?.counts.profiles ?? "—"}
+                  delta={
+                    overview?.counts.users
+                      ? `${Math.round(((overview.counts.profiles ?? 0) / overview.counts.users) * 100)}% setup`
+                      : undefined
+                  }
                 />
                 <KpiCard
                   label="Messages"
@@ -1256,18 +1271,20 @@ export default function App() {
                   <thead>
                     <tr className="border-b border-[#242722] text-[11px] uppercase tracking-wider text-[#918D84]">
                       <th className="py-2.5 px-2">User</th>
+                      <th className="py-2.5 px-2">Setup / Tone</th>
                       <th className="py-2.5 px-2">Joined</th>
                       <th className="py-2.5 px-2">Msgs</th>
                       <th className="py-2.5 px-2">Moods</th>
                       <th className="py-2.5 px-2">Journal</th>
                       <th className="py-2.5 px-2">Memories</th>
+                      <th className="py-2.5 px-2">Storage</th>
                       <th className="py-2.5 px-2 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1E201C] tabular">
                     {filteredUsers.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-6 text-center text-[#918D84] text-xs">
+                        <td colSpan={9} className="py-6 text-center text-[#918D84] text-xs">
                           No users found.
                         </td>
                       </tr>
@@ -1275,8 +1292,33 @@ export default function App() {
                       filteredUsers.map((u) => (
                         <tr key={u.id} className="hover:bg-[#1A1C18]">
                           <td className="py-3 px-2">
-                            <div className="font-semibold text-[#F2EFE9]">{u.display_name}</div>
+                            <div className="font-semibold text-[#F2EFE9]">
+                              {u.display_name}
+                              {u.preferred_name && u.preferred_name !== u.display_name && (
+                                <span className="text-xs font-normal text-[#5BB5AC] ml-1.5">
+                                  ({u.preferred_name})
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-[#918D84]">{u.email}</div>
+                          </td>
+                          <td className="py-3 px-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                  u.onboarding_completed
+                                    ? "border-[#237A57]/50 bg-[#14231C] text-[#7AD1A5]"
+                                    : "border-[#383329] bg-[#1A1814] text-[#918D84]"
+                                }`}
+                              >
+                                {u.onboarding_completed ? "Onboarded" : "Pending"}
+                              </span>
+                              {u.support_style && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#10110F] border border-[#252822] text-[#C8C4BB] capitalize">
+                                  {u.support_style}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-2 text-xs text-[#918D84]">
                             {new Date(u.created_at).toLocaleDateString()}
@@ -1285,6 +1327,40 @@ export default function App() {
                           <td className="py-3 px-2">{u.moods}</td>
                           <td className="py-3 px-2">{u.journal}</td>
                           <td className="py-3 px-2">{u.memories}</td>
+                          <td className="py-3 px-2">
+                            {typeof u.storage_bytes === "number" ? (
+                              <div className="flex flex-col gap-1 min-w-[92px]">
+                                <span
+                                  className={`text-[11px] font-mono ${
+                                    (u.storage_percent ?? 0) >= 95
+                                      ? "text-[#E06C60]"
+                                      : (u.storage_percent ?? 0) >= 80
+                                        ? "text-[#D97A54]"
+                                        : "text-[#C8C4BB]"
+                                  }`}
+                                >
+                                  {formatBytes(u.storage_bytes)} /{" "}
+                                  {formatBytes(u.storage_limit_bytes ?? 10 * 1024 * 1024)}
+                                </span>
+                                <div className="h-1 w-full rounded-full bg-[#242722] overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      (u.storage_percent ?? 0) >= 95
+                                        ? "bg-[#E06C60]"
+                                        : (u.storage_percent ?? 0) >= 80
+                                          ? "bg-[#D97A54]"
+                                          : "bg-[#5BB5AC]"
+                                    }`}
+                                    style={{
+                                      width: `${Math.max(2, Math.min(100, u.storage_percent ?? 0))}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#757066]">—</span>
+                            )}
+                          </td>
                           <td className="py-3 px-2 text-right">
                             <button
                               onClick={() => openManageUser(u)}
@@ -1377,6 +1453,117 @@ export default function App() {
                       ))}
                     </div>
                   )}
+                  {userSummary.storage && (
+                    <div className="pt-2 mt-1 border-t border-[#1E201C] flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] uppercase tracking-wider text-[#918D84]">
+                          DB Storage Quota
+                        </span>
+                        <span
+                          className={`text-[11px] font-mono font-semibold ${
+                            userSummary.storage.limit_reached
+                              ? "text-[#E06C60]"
+                              : userSummary.storage.warning
+                                ? "text-[#D97A54]"
+                                : "text-[#5BB5AC]"
+                          }`}
+                        >
+                          {formatBytes(userSummary.storage.used_bytes)} /{" "}
+                          {formatBytes(userSummary.storage.limit_bytes)} (
+                          {userSummary.storage.percent_used}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[#242722] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            userSummary.storage.limit_reached
+                              ? "bg-[#E06C60]"
+                              : userSummary.storage.warning
+                                ? "bg-[#D97A54]"
+                                : "bg-[#5BB5AC]"
+                          }`}
+                          style={{
+                            width: `${Math.max(2, Math.min(100, userSummary.storage.percent_used))}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[11px] font-mono text-[#918D84]">
+                        <span>Msgs {formatBytes(userSummary.storage.breakdown.messages)}</span>
+                        <span>· Journal {formatBytes(userSummary.storage.breakdown.journal)}</span>
+                        <span>· Memory {formatBytes(userSummary.storage.breakdown.memories)}</span>
+                        <span>· Moods {formatBytes(userSummary.storage.breakdown.moods)}</span>
+                        <span>· Profile {formatBytes(userSummary.storage.breakdown.profile)}</span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="pt-2 mt-1 border-t border-[#1E201C] flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] uppercase tracking-wider text-[#918D84]">
+                        AI Personalization Profile
+                      </span>
+                      {userSummary.profile?.onboarding_completed && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await adminFetch(
+                                baseUrl,
+                                adminKey,
+                                `/admin/users/${encodeURIComponent(selectedUser.id)}/reset-onboarding`,
+                                { method: "POST" },
+                              );
+                              setBanner({ type: "ok", text: "User onboarding reset." });
+                              await openManageUser(selectedUser);
+                              await refreshAll(true);
+                            } catch (err) {
+                              setBanner({
+                                type: "error",
+                                text: err instanceof Error ? err.message : "Reset failed",
+                              });
+                            }
+                          }}
+                          className="text-[11px] text-[#D97A54] hover:underline cursor-pointer"
+                        >
+                          Reset Setup
+                        </button>
+                      )}
+                    </div>
+                    {userSummary.profile ? (
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex flex-wrap gap-2 text-[11px] text-[#C8C4BB]">
+                          <span>
+                            Calls user:{" "}
+                            <strong className="text-[#F2EFE9]">
+                              {userSummary.profile.preferred_name || "Default"}
+                            </strong>
+                            {userSummary.profile.pronouns ? ` (${userSummary.profile.pronouns})` : ""}
+                          </span>
+                          <span>·</span>
+                          <span className="capitalize">
+                            Tone: <strong className="text-[#5BB5AC]">{userSummary.profile.support_style}</strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            Boundaries: {userSummary.profile.has_triggers ? "Set" : "None"}
+                          </span>
+                        </div>
+                        {userSummary.profile.focus_areas.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {userSummary.profile.focus_areas.map((f) => (
+                              <span
+                                key={f}
+                                className="px-2 py-0.5 rounded-full bg-[#1A2E2B] text-[#5BB5AC] text-[10px] font-medium"
+                              >
+                                {f}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-[#726D65]">Setup not completed yet.</div>
+                    )}
+                  </div>
                 </>
               ) : (
                 <div className="text-[#726D65]">
