@@ -86,7 +86,67 @@ export type ModelHealthResponse = {
 export type LlmTestResponse = {
   provider: string;
   model: string;
+  persona?: string;
   reply: string;
+};
+
+export type SafetyTestResponse = {
+  triggered: boolean;
+  reply: string | null;
+  resources: { name: string; contact: string }[];
+};
+
+export type ConfigResponse = {
+  version: string;
+  uptime_seconds: number;
+  database: string;
+  is_remote_db: boolean;
+  llm_provider: string;
+  model_name: string;
+  llm_endpoint_host: string;
+  allowed_origins: string[];
+  personas: string[];
+  flags: {
+    hf_token: boolean;
+    encryption_key_env: boolean;
+    auth_secret_env: boolean;
+    app_shared_secret: boolean;
+    admin_api_key: boolean;
+    llm_api_url: boolean;
+  };
+};
+
+export type DbStatsResponse = {
+  database: string;
+  is_remote_db: boolean;
+  latency_ms: number;
+  tables: Record<string, number>;
+  total_rows: number;
+};
+
+export type UserSummaryResponse = {
+  user: {
+    id: string;
+    email: string;
+    display_name: string;
+    created_at: string;
+  };
+  last_message_at: string | null;
+  last_mood: { mood: string; timestamp: string } | null;
+  last_journal_at: string | null;
+  mood_breakdown: Record<string, number>;
+  memory_categories: Record<string, number>;
+};
+
+export type ManifestResponse = {
+  active_version: string;
+  active_model: {
+    version: string;
+    filename: string;
+    size_mb: number;
+    release_notes: string;
+    updated_at: string;
+  } | null;
 };
 
 export async function adminFetch<T>(

@@ -15,7 +15,9 @@ import {
   Server,
   ShieldAlert,
   Trash2,
+  UserPlus,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import {
@@ -30,9 +32,11 @@ import {
   ModelRecord,
   OverviewResponse,
   UserRow,
+  UserSummaryResponse,
 } from "./api";
+import { SystemToolsTab } from "./SystemToolsTab";
 
-type ViewId = "overview" | "logs" | "models" | "users";
+type ViewId = "overview" | "logs" | "models" | "users" | "system";
 
 const MOOD_COLORS: Record<string, string> = {
   calm: "#2D7A6E",
@@ -82,7 +86,18 @@ export default function App() {
   const [logSearch, setLogSearch] = useState("");
   const [userSearch, setUserSearch] = useState("");
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
+  const [userSummary, setUserSummary] = useState<UserSummaryResponse | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserEmail, setEditUserEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [createEmail, setCreateEmail] = useState("");
+  const [createName, setCreateName] = useState("");
+  const [createPassword, setCreatePassword] = useState("");
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [probingVersion, setProbingVersion] = useState<string | null>(null);
+  const [probeResults, setProbeResults] = useState<Record<string, ModelHealthResponse>>({});
 
   // Model form
   const [editingVersion, setEditingVersion] = useState<string | null>(null);
@@ -410,6 +425,112 @@ export default function App() {
     }));
   }, [analytics]);
 
+  const handleProbeModelVersion = async (version: string) => {
+    setProbingVersion(version);
+    try {
+      const { data } = await adminFetch<ModelHealthResponse>(
+        baseUrl,
+        adminKey,
+        `/admin/models/${encodeURIComponent(version)}/health`,
+      );
+      setProbeResults((prev) => ({ ...prev, [version]: data }));
+      setBanner({
+        type: data.reachable ? "ok" : "error",
+        text: data.reachable
+          ? `Model ${version} reachable (HTTP ${data.http_status}, ${data.latency_ms} ms, ${data.size_mb} MB).`
+          : `Model ${version} unreachable: ${data.error || `HTTP ${data.http_status}`}`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Probe failed",
+      });
+    } finally {
+      setProbingVersion(null);
+    }
+  };
+
+  const openManageUser = async (u: UserRow) => {
+    setSelectedUser(u);
+    setEditUserName(u.display_name);
+    setEditUserEmail(u.email);
+    setNewPassword("");
+    setUserSummary(null);
+    setLoadingSummary(true);
+    try {
+      const { data } = await adminFetch<UserSummaryResponse>(
+        baseUrl,
+        adminKey,
+        `/admin/users/${encodeURIComponent(u.id)}/summary`,
+      );
+      setUserSummary(data);
+    } catch {
+      // Backend v2.3.0 required for summary; keep drawer usable without it
+    } finally {
+      setLoadingSummary(false);
+    }
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createEmail.trim() || createPassword.length < 6) return;
+    setCreatingUser(true);
+    try {
+      await adminFetch(baseUrl, adminKey, "/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          email: createEmail.trim(),
+          password: createPassword,
+          display_name: createName.trim(),
+        }),
+      });
+      setCreateEmail("");
+      setCreateName("");
+      setCreatePassword("");
+      setShowCreateUser(false);
+      setBanner({ type: "ok", text: "User account created." });
+      await refreshAll(true);
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not create user",
+      });
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleUpdateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser) return;
+    try {
+      await adminFetch(
+        baseUrl,
+        adminKey,
+        `/admin/users/${encodeURIComponent(selectedUser.id)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            display_name: editUserName.trim(),
+            email: editUserEmail.trim(),
+          }),
+        },
+      );
+      setSelectedUser({
+        ...selectedUser,
+        display_name: editUserName.trim(),
+        email: editUserEmail.trim().toLowerCase(),
+      });
+      setBanner({ type: "ok", text: "User profile updated." });
+      await refreshAll(true);
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Update failed",
+      });
+    }
+  };
+
   const navItems: { id: ViewId; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: "overview", label: "Command Center", icon: <LayoutDashboard className="w-4 h-4" /> },
     {
@@ -425,6 +546,7 @@ export default function App() {
       icon: <Users className="w-4 h-4" />,
       badge: overview?.counts.users || undefined,
     },
+    { id: "system", label: "System & Tools", icon: <Wrench className="w-4 h-4" /> },
   ];
 
   return (
@@ -991,6 +1113,13 @@ export default function App() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-xs">
+                            <button
+                              onClick={() => handleProbeModelVersion(m.version)}
+                              disabled={probingVersion === m.version}
+                              className="px-2.5 py-1 rounded-md border border-[#2A2B26] text-[#918D84] hover:border-[#5BB5AC] hover:text-[#5BB5AC] cursor-pointer disabled:opacity-50"
+                            >
+                              {probingVersion === m.version ? "Probing..." : "Probe"}
+                            </button>
                             {!m.is_active && (
                               <button
                                 onClick={() => handleActivateModel(m.version)}
@@ -1026,6 +1155,19 @@ export default function App() {
                           {m.release_notes || "No release notes"}
                         </p>
                         <p className="font-mono text-[11px] text-[#726D65] break-all">{m.url}</p>
+                        {probeResults[m.version] && (
+                          <div
+                            className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border mt-1 ${
+                              probeResults[m.version].reachable
+                                ? "border-[#237A57]/40 bg-[#14231C] text-[#7AD1A5]"
+                                : "border-[#5A2D29] bg-[#241717] text-[#E06C60]"
+                            }`}
+                          >
+                            {probeResults[m.version].reachable
+                              ? `OK · HTTP ${probeResults[m.version].http_status} · ${probeResults[m.version].latency_ms} ms · ${probeResults[m.version].size_mb} MB`
+                              : `FAILED · ${probeResults[m.version].error || `HTTP ${probeResults[m.version].http_status}`}`}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1055,6 +1197,13 @@ export default function App() {
                     />
                   </div>
                   <button
+                    onClick={() => setShowCreateUser((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5BB5AC] text-[#0C0D0B] text-xs font-semibold hover:bg-[#70C7BE] cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    {showCreateUser ? "Close" : "Create User"}
+                  </button>
+                  <button
                     onClick={exportCsv}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#2A2B26] text-xs font-semibold hover:bg-[#232520] cursor-pointer"
                   >
@@ -1063,6 +1212,44 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              {showCreateUser && (
+                <form
+                  onSubmit={handleCreateUser}
+                  className="bg-[#0C0D0B] border border-[#2A2B26] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
+                >
+                  <input
+                    type="email"
+                    required
+                    value={createEmail}
+                    onChange={(e) => setCreateEmail(e.target.value)}
+                    placeholder="Email address"
+                    className="bg-[#151714] border border-[#2A2B26] rounded-lg px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+                  />
+                  <input
+                    value={createName}
+                    onChange={(e) => setCreateName(e.target.value)}
+                    placeholder="Display name (optional)"
+                    className="bg-[#151714] border border-[#2A2B26] rounded-lg px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={createPassword}
+                    onChange={(e) => setCreatePassword(e.target.value)}
+                    placeholder="Password (min 6 chars)"
+                    className="bg-[#151714] border border-[#2A2B26] rounded-lg px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={creatingUser}
+                    className="bg-[#5BB5AC] hover:bg-[#4CA39A] text-[#0C0D0B] font-semibold text-xs py-2 rounded-lg cursor-pointer disabled:opacity-50"
+                  >
+                    {creatingUser ? "Creating..." : "Create Account"}
+                  </button>
+                </form>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
@@ -1100,10 +1287,7 @@ export default function App() {
                           <td className="py-3 px-2">{u.memories}</td>
                           <td className="py-3 px-2 text-right">
                             <button
-                              onClick={() => {
-                                setSelectedUser(u);
-                                setNewPassword("");
-                              }}
+                              onClick={() => openManageUser(u)}
                               className="px-3 py-1 rounded-lg border border-[#2A2B26] text-xs font-semibold hover:border-[#5BB5AC] hover:text-[#5BB5AC] cursor-pointer"
                             >
                               Manage
@@ -1117,13 +1301,23 @@ export default function App() {
               </div>
             </section>
           )}
+
+          {/* SYSTEM & TOOLS VIEW */}
+          {view === "system" && (
+            <SystemToolsTab
+              baseUrl={baseUrl}
+              adminKey={adminKey}
+              connected={connected}
+              onNotify={(type, text) => setBanner({ type, text })}
+            />
+          )}
         </main>
       </div>
 
       {/* User Management Drawer */}
       {selectedUser && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md bg-[#151714] border border-[#2A2B26] rounded-2xl p-5 flex flex-col gap-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#151714] border border-[#2A2B26] rounded-2xl p-5 flex flex-col gap-4">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-editorial text-xl font-bold">{selectedUser.display_name}</h3>
@@ -1138,7 +1332,87 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={handleResetPassword} className="flex flex-col gap-2">
+            {/* Privacy-Safe Activity Summary */}
+            <div className="bg-[#0C0D0B] border border-[#242722] rounded-xl p-3.5 flex flex-col gap-2 text-xs">
+              <div className="text-[11px] uppercase tracking-wider text-[#918D84]">
+                Activity Summary (Privacy-Safe)
+              </div>
+              {loadingSummary ? (
+                <div className="text-[#918D84]">Loading summary...</div>
+              ) : userSummary ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <div className="text-[#726D65] text-[11px]">Last Chat</div>
+                      <div className="text-[#F2EFE9] font-mono text-[11px] mt-0.5">
+                        {userSummary.last_message_at
+                          ? new Date(userSummary.last_message_at).toLocaleDateString()
+                          : "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[#726D65] text-[11px]">Last Mood</div>
+                      <div className="text-[#5BB5AC] font-semibold capitalize mt-0.5">
+                        {userSummary.last_mood?.mood || "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[#726D65] text-[11px]">Last Journal</div>
+                      <div className="text-[#F2EFE9] font-mono text-[11px] mt-0.5">
+                        {userSummary.last_journal_at
+                          ? new Date(userSummary.last_journal_at).toLocaleDateString()
+                          : "—"}
+                      </div>
+                    </div>
+                  </div>
+                  {Object.keys(userSummary.mood_breakdown).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {Object.entries(userSummary.mood_breakdown).map(([m, c]) => (
+                        <span
+                          key={m}
+                          className="px-2 py-0.5 rounded-full bg-[#151714] border border-[#2A2B26] text-[11px] capitalize"
+                        >
+                          {m}: <span className="font-mono font-bold">{c}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-[#726D65]">
+                  Deploy backend v2.3.0 to view detailed user activity summaries.
+                </div>
+              )}
+            </div>
+
+            {/* Edit Profile */}
+            <form onSubmit={handleUpdateUser} className="flex flex-col gap-2">
+              <label className="text-xs text-[#918D84]">Update Profile</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  value={editUserName}
+                  onChange={(e) => setEditUserName(e.target.value)}
+                  placeholder="Display name"
+                  className="bg-[#0C0D0B] border border-[#2A2B26] rounded-lg px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+                />
+                <input
+                  type="email"
+                  required
+                  value={editUserEmail}
+                  onChange={(e) => setEditUserEmail(e.target.value)}
+                  placeholder="Email"
+                  className="bg-[#0C0D0B] border border-[#2A2B26] rounded-lg px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="self-start px-3.5 py-1.5 rounded-lg border border-[#2A4B46] text-[#5BB5AC] hover:bg-[#1A2E2B] text-xs font-semibold cursor-pointer"
+              >
+                Save Profile
+              </button>
+            </form>
+
+            <form onSubmit={handleResetPassword} className="flex flex-col gap-2 pt-2 border-t border-[#242722]">
               <label className="text-xs text-[#918D84] flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5" />
                 Set temporary password (min 6 chars)
