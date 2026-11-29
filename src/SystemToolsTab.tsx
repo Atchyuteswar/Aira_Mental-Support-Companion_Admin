@@ -240,6 +240,22 @@ export function SystemToolsTab({
                     {config.llm_provider} · {config.model_name}
                   </div>
                 </div>
+                {typeof config.user_storage_limit_mb === "number" && (
+                  <div className="bg-[#10110F] border border-[#222520] rounded-xl p-3">
+                    <div className="text-[#918D84]">User Storage Quota</div>
+                    <div className="font-mono font-semibold text-[#F2EFE9] mt-0.5">
+                      {config.user_storage_limit_mb} MB / user
+                    </div>
+                  </div>
+                )}
+                {typeof config.max_user_memories === "number" && (
+                  <div className="bg-[#10110F] border border-[#222520] rounded-xl p-3">
+                    <div className="text-[#918D84]">Memory Cap</div>
+                    <div className="font-mono font-semibold text-[#F2EFE9] mt-0.5">
+                      {config.max_user_memories} items / user
+                    </div>
+                  </div>
+                )}
               </div>
 
               {config.llm_endpoint_host && (

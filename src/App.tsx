@@ -1306,12 +1306,18 @@ export default function App() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                                  u.onboarding_completed
+                                  u.onboarding_completed && u.profile_filled !== false
                                     ? "border-[#237A57]/50 bg-[#14231C] text-[#7AD1A5]"
-                                    : "border-[#383329] bg-[#1A1814] text-[#918D84]"
+                                    : u.onboarding_completed && u.profile_filled === false
+                                      ? "border-[#D97A54]/50 bg-[#261B14] text-[#D97A54]"
+                                      : "border-[#383329] bg-[#1A1814] text-[#918D84]"
                                 }`}
                               >
-                                {u.onboarding_completed ? "Onboarded" : "Pending"}
+                                {u.onboarding_completed && u.profile_filled !== false
+                                  ? "Onboarded"
+                                  : u.onboarding_completed && u.profile_filled === false
+                                    ? "Skipped"
+                                    : "Pending"}
                               </span>
                               {u.support_style && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#10110F] border border-[#252822] text-[#C8C4BB] capitalize">

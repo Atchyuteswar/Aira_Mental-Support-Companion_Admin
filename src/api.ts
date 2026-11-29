@@ -56,6 +56,7 @@ export type UserRow = {
   storage_limit_bytes?: number;
   storage_percent?: number;
   onboarding_completed?: boolean;
+  profile_filled?: boolean;
   support_style?: string;
   preferred_name?: string;
   focus_areas?: string[];
@@ -166,6 +167,7 @@ export type UserSummaryResponse = {
     focus_areas: string[];
     support_style: string;
     onboarding_completed: boolean;
+    profile_filled?: boolean;
     has_triggers: boolean;
     has_coping: boolean;
     has_about_me: boolean;
