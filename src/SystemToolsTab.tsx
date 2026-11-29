@@ -87,7 +87,7 @@ export function SystemToolsTab({
       onNotify(
         "error",
         err instanceof Error
-          ? `Diagnostics unavailable (deploy backend v2.3.0): ${err.message}`
+          ? `Diagnostics unavailable (deploy backend v2.4.0): ${err.message}`
           : "Could not load diagnostics",
       );
     } finally {
@@ -305,7 +305,7 @@ export function SystemToolsTab({
             </>
           ) : (
             <p className="text-xs text-[#918D84]">
-              Connect to backend v2.3.0 to inspect live configuration flags.
+              Connect to backend v2.4.0 to inspect live configuration flags.
             </p>
           )}
         </section>
@@ -369,7 +369,7 @@ export function SystemToolsTab({
             </>
           ) : (
             <p className="text-xs text-[#918D84]">
-              Connect to backend v2.3.0 to view table statistics.
+              Connect to backend v2.4.0 to view table statistics.
             </p>
           )}
 
