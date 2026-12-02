@@ -191,6 +191,25 @@ export type ManifestResponse = {
   } | null;
 };
 
+export type AdminNotificationRecord = {
+  id: string;
+  target_user_id: string;
+  title: string;
+  body: string;
+  created_at: string;
+};
+
+export type AdminNotificationsListResponse = {
+  registered_devices: number;
+  notifications: AdminNotificationRecord[];
+};
+
+export type AdminSendNotificationResponse = AdminNotificationRecord & {
+  tokens_targeted: number;
+  expo_sent: number;
+  expo_errors: string[];
+};
+
 export async function adminFetch<T>(
   baseUrl: string,
   adminKey: string,

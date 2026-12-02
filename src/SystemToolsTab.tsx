@@ -1,24 +1,31 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  Bell,
   CheckCircle2,
   Database,
   Download,
   FileJson,
   Play,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Wrench,
   XCircle,
 } from "lucide-react";
 import {
   adminFetch,
+  AdminNotificationRecord,
+  AdminNotificationsListResponse,
+  AdminSendNotificationResponse,
   ConfigResponse,
   DbStatsResponse,
   LlmTestResponse,
   ManifestResponse,
   SafetyTestResponse,
+  UserRow,
 } from "./api";
 
 const PERSONAS = [
@@ -71,18 +78,40 @@ export function SystemToolsTab({
   // Export
   const [exporting, setExporting] = useState(false);
 
+  // Push & Broadcast Notifications
+  const [notifTitle, setNotifTitle] = useState("");
+  const [notifBody, setNotifBody] = useState("");
+  const [notifTarget, setNotifTarget] = useState("all");
+  const [notifBusy, setNotifBusy] = useState(false);
+  const [registeredDevices, setRegisteredDevices] = useState(0);
+  const [sentNotifs, setSentNotifs] = useState<AdminNotificationRecord[]>([]);
+  const [knownUsers, setKnownUsers] = useState<UserRow[]>([]);
+  const [lastDelivery, setLastDelivery] = useState<AdminSendNotificationResponse | null>(null);
+
   const loadDiagnostics = useCallback(async () => {
     if (!connected) return;
     setLoadingDiag(true);
     try {
-      const [cfg, stats, man] = await Promise.all([
+      const [cfg, stats, man, notifs, us] = await Promise.all([
         adminFetch<ConfigResponse>(baseUrl, adminKey, "/admin/config"),
         adminFetch<DbStatsResponse>(baseUrl, adminKey, "/admin/db-stats"),
         adminFetch<ManifestResponse>(baseUrl, adminKey, "/models/manifest"),
+        adminFetch<AdminNotificationsListResponse>(
+          baseUrl,
+          adminKey,
+          "/admin/notifications",
+        ).catch(() => ({ data: { registered_devices: 0, notifications: [] }, elapsedMs: 0 })),
+        adminFetch<{ users: UserRow[] }>(baseUrl, adminKey, "/admin/users").catch(() => ({
+          data: { users: [] },
+          elapsedMs: 0,
+        })),
       ]);
       setConfig(cfg.data);
       setDbStats(stats.data);
       setManifest(man.data);
+      setRegisteredDevices(notifs.data.registered_devices);
+      setSentNotifs(notifs.data.notifications);
+      setKnownUsers(us.data.users);
     } catch (err) {
       onNotify(
         "error",
@@ -98,6 +127,53 @@ export function SystemToolsTab({
   useEffect(() => {
     if (connected) loadDiagnostics();
   }, [connected, loadDiagnostics]);
+
+  const handleSendNotification = async () => {
+    if (!notifTitle.trim() || !notifBody.trim()) return;
+    setNotifBusy(true);
+    setLastDelivery(null);
+    try {
+      const { data } = await adminFetch<AdminSendNotificationResponse>(
+        baseUrl,
+        adminKey,
+        "/admin/notifications/send",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            title: notifTitle.trim(),
+            body: notifBody.trim(),
+            target_user_id: notifTarget || "all",
+          }),
+        },
+      );
+      setLastDelivery(data);
+      setNotifTitle("");
+      setNotifBody("");
+      onNotify(
+        "ok",
+        `Notification saved to inbox & sent to ${data.expo_sent}/${data.tokens_targeted} push devices`,
+      );
+      await loadDiagnostics();
+    } catch (err) {
+      onNotify(
+        "error",
+        err instanceof Error ? err.message : "Failed to send notification",
+      );
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleDeleteNotification = async (id: string) => {
+    try {
+      await adminFetch(baseUrl, adminKey, `/admin/notifications/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      setSentNotifs((prev) => prev.filter((n) => n.id !== id));
+    } catch (err) {
+      onNotify("error", err instanceof Error ? err.message : "Delete failed");
+    }
+  };
 
   const handleRunPlayground = async () => {
     if (!prompt.trim()) return;
@@ -532,6 +608,146 @@ export function SystemToolsTab({
           )}
         </section>
       </div>
+
+      {/* Push & Broadcast Notifications to Mobile Users */}
+      <section className="bg-[#151714] border border-[#242722] rounded-2xl p-5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-editorial text-xl font-bold flex items-center gap-2">
+              <Bell className="w-5 h-5 text-[#5BB5AC]" />
+              Send Notification to Mobile Users
+            </h2>
+            <p className="text-xs text-[#918D84] mt-0.5">
+              Delivers via Expo Push API to background devices and syncs to every user&apos;s in-app inbox
+            </p>
+          </div>
+          <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-[#1A2E2B] text-[#5BB5AC] border border-[#2A4B46]">
+            {registeredDevices} push device{registeredDevices === 1 ? "" : "s"} registered
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Composer */}
+          <div className="lg:col-span-6 flex flex-col gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                {
+                  label: "Gentle check-in",
+                  t: "Checking in softly",
+                  b: "How are you landing today? Take a quiet minute to check in with Aira whenever you're ready.",
+                },
+                {
+                  label: "New model update",
+                  t: "Aira update available",
+                  b: "A fresh on-device model update is ready in Settings -> On-Device AI Model.",
+                },
+                {
+                  label: "Maintenance notice",
+                  t: "Quick cloud maintenance",
+                  b: "Cloud sync may pause briefly tonight. Your offline on-device chat continues working normally.",
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setNotifTitle(preset.t);
+                    setNotifBody(preset.b);
+                  }}
+                  className="text-[11px] px-2.5 py-1 rounded-full border border-[#252822] bg-[#10110F] text-[#C8C4BB] hover:border-[#5BB5AC] hover:text-[#5BB5AC] cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={notifTarget}
+              onChange={(e) => setNotifTarget(e.target.value)}
+              className="w-full text-xs bg-[#0C0D0B] border border-[#252822] rounded-xl px-3 py-2.5 text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+            >
+              <option value="all">Target: All Mobile Users (Broadcast)</option>
+              {knownUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  User: {u.display_name || u.email} ({u.email})
+                </option>
+              ))}
+            </select>
+
+            <input
+              value={notifTitle}
+              onChange={(e) => setNotifTitle(e.target.value)}
+              placeholder="Notification title (e.g. Gentle evening check-in)"
+              className="w-full text-sm bg-[#0C0D0B] border border-[#252822] rounded-xl px-3.5 py-2.5 text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+            />
+
+            <textarea
+              value={notifBody}
+              onChange={(e) => setNotifBody(e.target.value)}
+              rows={3}
+              placeholder="Write a warm, clear message for mobile users..."
+              className="w-full text-sm bg-[#0C0D0B] border border-[#252822] rounded-xl px-3.5 py-2.5 text-[#F2EFE9] focus:outline-none focus:border-[#5BB5AC]"
+            />
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={handleSendNotification}
+                disabled={notifBusy || !connected || !notifTitle.trim() || !notifBody.trim()}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2.5 rounded-xl bg-[#5BB5AC] text-[#0C0D0B] hover:bg-[#70C7BE] disabled:opacity-50 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {notifBusy ? "Sending..." : "Send Notification"}
+              </button>
+              {lastDelivery && (
+                <span className="text-xs text-[#7AD1A5]">
+                  Delivered: {lastDelivery.expo_sent}/{lastDelivery.tokens_targeted} Expo push + saved to inbox
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* History */}
+          <div className="lg:col-span-6 flex flex-col gap-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#918D84]">
+              Recent Sent Notifications ({sentNotifs.length})
+            </h3>
+            {sentNotifs.length === 0 ? (
+              <div className="rounded-xl border border-[#242722] bg-[#0C0D0B] p-4 text-xs text-[#726D65]">
+                No notifications sent yet. Send a broadcast or user-targeted message on the left.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
+                {sentNotifs.map((n) => (
+                  <div
+                    key={n.id}
+                    className="rounded-xl border border-[#242722] bg-[#0C0D0B] p-3 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-[#F2EFE9]">{n.title}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#1A2E2B] text-[#5BB5AC]">
+                          {n.target_user_id === "all" ? "ALL USERS" : n.target_user_id.slice(0, 10)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#B7B3AA] mt-1 leading-relaxed">{n.body}</p>
+                      <p className="text-[10px] text-[#726D65] mt-1 font-mono">
+                        {new Date(n.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteNotification(n.id)}
+                      title="Delete from history"
+                      className="p-1.5 rounded-lg text-[#918D84] hover:text-[#E06C60] hover:bg-[#241717] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
